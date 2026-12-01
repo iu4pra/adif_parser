@@ -1,3 +1,4 @@
+#!/usr/bin/python3
 """Grid layout maths for the QSL n-up example.
 
 Created and modified by Claude AI.
@@ -7,6 +8,8 @@ Coordinate system used everywhere in this file (and in the PDF format):
   * the unit is the PDF point (1/72 inch);
   * the origin (0, 0) is the LOWER-LEFT corner of the page;
   * x grows to the right, y grows upwards.
+
+This software under the MIT License
 """
 
 # --- Unit conversion constants -------------------------------------------

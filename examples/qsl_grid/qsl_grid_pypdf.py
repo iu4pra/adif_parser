@@ -1,3 +1,4 @@
+#!/usr/bin/python3
 """N-up QSL sheet with pypdf (already a dependency of the project).
 
 Created and modified by Claude AI.
@@ -9,6 +10,8 @@ Assumes all cards have the same size (as produced with --width/--height).
 
 Usage: python qsl_grid_pypdf.py <cards_dir> <output.pdf> [--grid] [--right]
                                 [--width CM --height CM]
+
+This software under the MIT License
 """
 
 import argparse

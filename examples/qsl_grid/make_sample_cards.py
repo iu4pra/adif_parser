@@ -1,3 +1,4 @@
+#!/usr/bin/python3
 """Create sample 14x9 cm card PDFs and JPGs to test the grid example.
 
 Created and modified by Claude AI.
@@ -6,6 +7,8 @@ It only mimics the per-card PDFs that the project's Playwright renderer produces
 Needs reportlab and pypdfium2, which are NOT dependencies of the project.
 
 Usage: python make_sample_cards.py <output_dir> [count]
+
+This software under the MIT License
 """
 
 import argparse
