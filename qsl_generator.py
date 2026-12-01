@@ -403,7 +403,8 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             # Concatenate all files to create a single PDF to print
             concatenate_pdfs(out_base_name, _out_folder, _dry_run, temp_dir)
             report_progress("assembling_pdf", 1, 1)
-        if _pdf:
+
+        if _pdf and not _dry_run:
             # Generate QSL grid PDF
             # FIXME rearrange!
             pdfs = sorted(Path(temp_dir).glob("qsl_*.pdf"))
