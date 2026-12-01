@@ -230,116 +230,6 @@ class TestUnlinkIfExists(unittest.TestCase):
             qslgen.unlink_if_exists("")
 
 
-class TestRmtreeIfExists(unittest.TestCase):
-    """Test cases for rmtree_if_exists function"""
-
-    def setUp(self):
-        """Create temporary directory for tests"""
-        self.test_dir = tempfile.mkdtemp()
-
-    def tearDown(self):
-        """Clean up temporary directory"""
-        if Path(self.test_dir).exists():
-            shutil.rmtree(self.test_dir)
-
-    def test_delete_existing_directory(self):
-        """Test deleting an existing directory"""
-        # Create a test directory
-        test_dir_path = Path(self.test_dir) / "test_dir"
-        test_dir_path.mkdir()
-
-        # Verify directory exists
-        self.assertTrue(test_dir_path.exists())
-
-        # Delete the directory
-        qslgen.rmtree_if_exists(test_dir_path)
-
-        # Verify directory is deleted
-        self.assertFalse(test_dir_path.exists())
-
-    def test_delete_directory_with_files(self):
-        """Test deleting a directory containing files"""
-        # Create a test directory with files
-        test_dir_path = Path(self.test_dir) / "test_dir_with_files"
-        test_dir_path.mkdir()
-
-        # Add files to the directory
-        for i in range(3):
-            test_file = test_dir_path / f"file_{i}.txt"
-            with test_file.open("w") as f:
-                f.write(f"content {i}")
-
-        # Verify directory and files exist
-        self.assertTrue(test_dir_path.exists())
-        self.assertEqual(len(list(test_dir_path.iterdir())), 3)
-
-        # Delete the directory
-        qslgen.rmtree_if_exists(test_dir_path)
-
-        # Verify directory and files are deleted
-        self.assertFalse(test_dir_path.exists())
-
-    def test_delete_nested_directories(self):
-        """Test deleting nested directories with files"""
-        # Create nested directories
-        test_dir_path = Path(self.test_dir) / "parent"
-        (test_dir_path / "child1" / "grandchild").mkdir(parents=True, exist_ok=True)
-        (test_dir_path / "child2").mkdir(parents=True, exist_ok=True)
-
-        # Add files at different levels
-        with (test_dir_path / "root_file.txt").open("w") as f:
-            f.write("root")
-        with (test_dir_path / "child1" / "child_file.txt").open("w") as f:
-            f.write("child")
-        with (test_dir_path / "child1" / "grandchild" / "deep_file.txt").open("w") as f:
-            f.write("deep")
-
-        # Verify directory structure exists
-        self.assertTrue(test_dir_path.exists())
-
-        # Delete the directory
-        qslgen.rmtree_if_exists(test_dir_path)
-
-        # Verify directory and all contents are deleted
-        self.assertFalse(test_dir_path.exists())
-
-    def test_delete_non_existing_directory(self):
-        """Test deleting a non-existing directory - should not raise exception"""
-        non_existing_dir = Path(self.test_dir) / "non_existing_dir"
-
-        # Should not raise an exception
-        try:
-            qslgen.rmtree_if_exists(non_existing_dir)
-        except FileNotFoundError:
-            self.fail("rmtree_if_exists raised FileNotFoundError unexpectedly!")
-
-    def test_delete_directory_with_special_characters(self):
-        """Test deleting a directory with special characters in name"""
-        test_dir_path = Path(self.test_dir) / "dir (special) [test]"
-        test_dir_path.mkdir()
-
-        with (test_dir_path / "file.txt").open("w") as f:
-            f.write("test")
-
-        self.assertTrue(test_dir_path.exists())
-        qslgen.rmtree_if_exists(test_dir_path)
-        self.assertFalse(test_dir_path.exists())
-
-    def test_delete_empty_directory(self):
-        """Test deleting an empty directory"""
-        test_dir_path = Path(self.test_dir) / "empty_dir"
-        test_dir_path.mkdir()
-
-        self.assertTrue(test_dir_path.exists())
-        qslgen.rmtree_if_exists(test_dir_path)
-        self.assertFalse(test_dir_path.exists())
-
-    def test_rmtree_empty_string_path(self):
-        """Test rmtree_if_exists with empty string path"""
-        with self.assertRaises(FileNotFoundError):
-            qslgen.rmtree_if_exists("")
-
-
 class TestGenerateQslImagePdf(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.mkdtemp()
@@ -380,6 +270,18 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         )
 
         mock_renderer.assert_called()
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    @patch("qsl_generator.tempfile.TemporaryDirectory")
+    def test_dry_run_does_not_create_temp_dir(self, mock_temp_dir, mock_renderer):
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _image=True,
+            _pdf=True,
+            _dry_run=True,
+        )
+
+        mock_temp_dir.assert_not_called()
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     def test_generate_image(self, mock_renderer):
@@ -439,22 +341,13 @@ class TestGenerateQslImagePdf(unittest.TestCase):
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
-    @patch("qsl_generator.tempfile.mkdtemp")
     def test_pdf_temporary_files_use_tempfile_and_final_pdf_stays_in_output_dir(
         self,
-        mock_mkdtemp,
         mock_writer,
         mock_renderer,
     ):
         project_dir = Path(self.tempdir)
-        temp_dir = project_dir / f"{qslgen.TEMP_FOLDER_PREFIX}test"
-
-        def create_temp_dir(prefix):
-            self.assertEqual(prefix, qslgen.TEMP_FOLDER_PREFIX)
-            temp_dir.mkdir()
-            return str(temp_dir)
-
-        mock_mkdtemp.side_effect = create_temp_dir
+        temp_dirs = []
 
         renderer_instance = MagicMock()
         mock_renderer.return_value.__enter__.return_value = renderer_instance
@@ -464,9 +357,14 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         def render_page(template_path, output_path, *_args):
             template_path = Path(template_path)
             output_path = Path(output_path)
+            temp_dir = template_path.parent
+            if temp_dir not in temp_dirs:
+                temp_dirs.append(temp_dir)
             self.assertTrue(template_path.is_file())
-            self.assertEqual(template_path.parent, temp_dir)
             self.assertEqual(template_path.name, qslgen.TEMPLATE_TEMP_FILENAME)
+            self.assertEqual(temp_dir.parent, Path(tempfile.gettempdir()))
+            self.assertTrue(temp_dir.name.startswith(qslgen.TEMP_FOLDER_PREFIX))
+            self.assertEqual(output_path.parent, temp_dir)
             output_path.write_bytes(b"page pdf")
             rendered_paths.append(output_path)
             temp_files_during_render.append({path.name for path in temp_dir.iterdir()})
@@ -479,7 +377,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         final_pdf = project_dir / "cards.pdf"
 
         def write_final_pdf(output_path):
-            temp_files_at_merge.extend(path.name for path in temp_dir.iterdir())
+            temp_files_at_merge.extend(path.name for path in temp_dirs[0].iterdir())
             Path(output_path).write_bytes(b"final pdf")
 
         writer_instance.write.side_effect = write_final_pdf
@@ -497,7 +395,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             qslgen.PDF_TEMP_NAME_PATTERN % 0,
             qslgen.PDF_TEMP_NAME_PATTERN % 1,
         }
-        mock_mkdtemp.assert_called_once_with(prefix=qslgen.TEMP_FOLDER_PREFIX)
+        self.assertEqual(len(temp_dirs), 1)
         self.assertEqual(
             [path.name for path in rendered_paths],
             [
@@ -519,7 +417,47 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         )
         self.assertTrue(final_pdf.is_file())
         self.assertEqual(final_pdf.read_bytes(), b"final pdf")
-        self.assertFalse(temp_dir.exists())
+        self.assertFalse(temp_dirs[0].exists())
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    def test_temp_dir_removed_when_rendering_fails(self, mock_renderer):
+        renderer_instance = MagicMock()
+        mock_renderer.return_value.__enter__.return_value = renderer_instance
+        temp_dirs = []
+
+        def failing_render(template_path, *_args):
+            temp_dirs.append(Path(template_path).parent)
+            raise RuntimeError("render failed")
+
+        renderer_instance.render.side_effect = failing_render
+
+        with self.assertRaises(RuntimeError):
+            qslgen.generate_qsl_image_pdf(
+                [self.qso],
+                _image=True,
+                _out_folder=self.tempdir,
+            )
+
+        self.assertEqual(len(temp_dirs), 1)
+        self.assertFalse(temp_dirs[0].exists())
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    @patch("qsl_generator.pypdf.PdfWriter")
+    def test_previous_pdf_in_output_dir_is_deleted(self, mock_writer, mock_renderer):
+        """The stale final PDF is looked up in the output folder, not in the cwd."""
+        out_dir = Path(self.tempdir) / "out"
+        out_dir.mkdir()
+        stale_pdf = out_dir / "cards.pdf"
+        stale_pdf.write_bytes(b"old")
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _pdf=True,
+            _out_filename="cards.pdf",
+            _out_folder=str(out_dir),
+        )
+
+        self.assertFalse(stale_pdf.exists())
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
