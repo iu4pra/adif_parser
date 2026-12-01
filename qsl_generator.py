@@ -296,7 +296,9 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
         out_name = str(Path(_out_folder) / (_base_name + ".pdf"))
         if not _dry_run:
             writer = pypdf.PdfWriter()
-            for pdf in [str(_temp_dir / (PDF_TEMP_NAME_PATTERN % i)) for i in range(_i)]:
+            for pdf in [
+                str(_temp_dir / (PDF_TEMP_NAME_PATTERN % i)) for i in range(_i)
+            ]:
                 if Path(pdf).is_file():
                     writer.append(pdf)
                 else:
