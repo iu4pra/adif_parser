@@ -3,3 +3,9 @@ playwright>=1.40.0 # Image and PDF generation
 pypdf>=3.0   # PDF manipulation and concatenation
 requests>=2.28.0 # HTTP requests
 tqdm>=4.66.0 # Terminal progress bar
+
+# Optional, only to generate sample cards for examples/qsl_grid/make_sample_cards.py
+# (not needed by the generator or by examples/qsl_grid/qsl_grid_pypdf.py, which
+# only uses pypdf above). Uncomment, or install them by hand:
+# reportlab
+# pypdfium2

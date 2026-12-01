@@ -14,10 +14,9 @@ Usage: python qsl_grid_pypdf.py <cards_dir> <output.pdf> [--grid] [--right]
 import argparse
 from pathlib import Path
 
+from grid_layout import A4_LANDSCAPE, MM, grid_cells
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from pypdf.generic import DecodedStreamObject, NameObject
-
-from grid_layout import A4_LANDSCAPE, MM, grid_cells
 
 
 def _dashed_grid_page(page_w, page_h, rects, line_width=0.5, dash=(4, 3)):
