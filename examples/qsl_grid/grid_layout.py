@@ -13,8 +13,12 @@ This software under the MIT License
 """
 
 # Unit conversion constants
-MM_TO_POINTS = 72 / 25.4  # PDF points per millimetre (multiply mm by this to get points)
-CM_TO_POINTS = 10 * MM_TO_POINTS  # PDF points per centimetre (multiply cm by this to get points)
+MM_TO_POINTS = (
+    72 / 25.4
+)  # PDF points per millimetre (multiply mm by this to get points)
+CM_TO_POINTS = (
+    10 * MM_TO_POINTS
+)  # PDF points per centimetre (multiply cm by this to get points)
 
 # Common page sizes, as (width, height) tuples in points
 A4_LANDSCAPE = (297 * MM_TO_POINTS, 210 * MM_TO_POINTS)
