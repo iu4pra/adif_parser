@@ -22,6 +22,7 @@ import pypdf
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 import playwright_wrapper
+from examples.qsl_grid.qsl_grid_pypdf import build_sheet_pdf
 from qso import HHMM_LENGTH, HHMMSS_LENGTH, QSO, YYYYMMDD_LENGTH
 
 # Module-level logger
@@ -402,6 +403,20 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             # Concatenate all files to create a single PDF to print
             concatenate_pdfs(out_base_name, _out_folder, _dry_run, temp_dir)
             report_progress("assembling_pdf", 1, 1)
+        if _pdf:
+            # Generate QSL grid PDF
+            # FIXME rearrange!
+            pdfs = sorted(Path(temp_dir).glob("qsl_*.pdf"))
+            build_sheet_pdf(
+                pdfs,
+                str(Path(_out_folder) / ("grid.pdf")),
+                gap_mm=0.0,
+                margin_mm=5.0,
+                add_grid=True,
+                right_align=False,
+                width=0.0,
+                height=0.0,
+            )
     finally:
         if _dry_run is False:
             # Delete temporary folder and its content, even if rendering failed
