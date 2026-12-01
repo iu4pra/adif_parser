@@ -469,9 +469,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             self.assertEqual(template_path.name, qslgen.TEMPLATE_TEMP_FILENAME)
             output_path.write_bytes(b"page pdf")
             rendered_paths.append(output_path)
-            temp_files_during_render.append(
-                {path.name for path in temp_dir.iterdir()}
-            )
+            temp_files_during_render.append({path.name for path in temp_dir.iterdir()})
 
         renderer_instance.render.side_effect = render_page
 
