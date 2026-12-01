@@ -407,6 +407,7 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
         if _pdf and not _dry_run:
             # Generate QSL grid PDF
             # FIXME rearrange!
+            logger.info("Building QSL grid file...") # TODO call to report_progress
             pdfs = sorted(Path(temp_dir).glob("qsl_*.pdf"))
             build_sheet_pdf(
                 pdfs,
