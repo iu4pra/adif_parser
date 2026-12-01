@@ -439,6 +439,92 @@ class TestGenerateQslImagePdf(unittest.TestCase):
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
+    @patch("qsl_generator.tempfile.mkdtemp")
+    def test_pdf_temporary_files_use_tempfile_and_final_pdf_stays_in_output_dir(
+        self,
+        mock_mkdtemp,
+        mock_writer,
+        mock_renderer,
+    ):
+        project_dir = Path(self.tempdir)
+        temp_dir = project_dir / f"{qslgen.TEMP_FOLDER_PREFIX}test"
+
+        def create_temp_dir(prefix):
+            self.assertEqual(prefix, qslgen.TEMP_FOLDER_PREFIX)
+            temp_dir.mkdir()
+            return str(temp_dir)
+
+        mock_mkdtemp.side_effect = create_temp_dir
+
+        renderer_instance = MagicMock()
+        mock_renderer.return_value.__enter__.return_value = renderer_instance
+        rendered_paths = []
+        temp_files_during_render = []
+
+        def render_page(template_path, output_path, *_args):
+            template_path = Path(template_path)
+            output_path = Path(output_path)
+            self.assertTrue(template_path.is_file())
+            self.assertEqual(template_path.parent, temp_dir)
+            self.assertEqual(template_path.name, qslgen.TEMPLATE_TEMP_FILENAME)
+            output_path.write_bytes(b"page pdf")
+            rendered_paths.append(output_path)
+            temp_files_during_render.append(
+                {path.name for path in temp_dir.iterdir()}
+            )
+
+        renderer_instance.render.side_effect = render_page
+
+        writer_instance = MagicMock()
+        mock_writer.return_value = writer_instance
+        temp_files_at_merge = []
+        final_pdf = project_dir / "cards.pdf"
+
+        def write_final_pdf(output_path):
+            temp_files_at_merge.extend(path.name for path in temp_dir.iterdir())
+            Path(output_path).write_bytes(b"final pdf")
+
+        writer_instance.write.side_effect = write_final_pdf
+        qso_other = QSO({**self.qso._d, "CALL": "IK4XYZ"})
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso, qso_other],
+            _pdf=True,
+            _out_filename=str(final_pdf),
+            _out_folder=str(project_dir),
+        )
+
+        expected_temp_files = {
+            qslgen.TEMPLATE_TEMP_FILENAME,
+            qslgen.PDF_TEMP_NAME_PATTERN % 0,
+            qslgen.PDF_TEMP_NAME_PATTERN % 1,
+        }
+        mock_mkdtemp.assert_called_once_with(prefix=qslgen.TEMP_FOLDER_PREFIX)
+        self.assertEqual(
+            [path.name for path in rendered_paths],
+            [
+                qslgen.PDF_TEMP_NAME_PATTERN % 0,
+                qslgen.PDF_TEMP_NAME_PATTERN % 1,
+            ],
+        )
+        self.assertEqual(
+            temp_files_during_render,
+            [
+                {qslgen.TEMPLATE_TEMP_FILENAME, qslgen.PDF_TEMP_NAME_PATTERN % 0},
+                expected_temp_files,
+            ],
+        )
+        self.assertEqual(set(temp_files_at_merge), expected_temp_files)
+        self.assertEqual(
+            [call.args[0] for call in writer_instance.append.call_args_list],
+            [str(path) for path in rendered_paths],
+        )
+        self.assertTrue(final_pdf.is_file())
+        self.assertEqual(final_pdf.read_bytes(), b"final pdf")
+        self.assertFalse(temp_dir.exists())
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    @patch("qsl_generator.pypdf.PdfWriter")
     def test_generate_image_and_pdf(
         self,
         mock_writer,
