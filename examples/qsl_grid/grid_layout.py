@@ -12,13 +12,13 @@ Coordinate system used everywhere in this file (and in the PDF format):
 This software under the MIT License
 """
 
-# --- Unit conversion constants -------------------------------------------
-MM = 72 / 25.4  # PDF points per millimetre (multiply mm by this to get points)
-CM = 10 * MM  # PDF points per centimetre (multiply cm by this to get points)
+# Unit conversion constants
+MM_TO_POINTS = 72 / 25.4  # PDF points per millimetre (multiply mm by this to get points)
+CM_TO_POINTS = 10 * MM_TO_POINTS  # PDF points per centimetre (multiply cm by this to get points)
 
-# --- Common page sizes, as (width, height) tuples in points --------------
-A4_LANDSCAPE = (297 * MM, 210 * MM)
-A4_PORTRAIT = (210 * MM, 297 * MM)
+# Common page sizes, as (width, height) tuples in points
+A4_LANDSCAPE = (297 * MM_TO_POINTS, 210 * MM_TO_POINTS)
+A4_PORTRAIT = (210 * MM_TO_POINTS, 297 * MM_TO_POINTS)
 
 
 def grid_cells(
@@ -75,7 +75,7 @@ def grid_cells(
     if width > 0 and height > 0:
         # --- Forced size mode ---
         # Cell size in points (width/height are given in cm).
-        cell_w, cell_h = width * CM, height * CM
+        cell_w, cell_h = width * CM_TO_POINTS, height * CM_TO_POINTS
         # Uniform scale that makes the card fit in the cell on both axes,
         # keeping the card aspect ratio (the smaller factor wins).
         scale = min(cell_w / card_w, cell_h / card_h)

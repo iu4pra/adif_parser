@@ -1,5 +1,7 @@
 # Do not track the reference library
 __init__.py
+!examples/__init__.py
+!examples/qsl_grid/__init__.py
 # Do not track archives
 *.tar
 *.tar.gz
@@ -14,7 +16,6 @@ __pycache__/**
 .env
 MASTER.SCP
 # Other temporary files
-*.dump
 *.pyc
 # Output files
 .coverage

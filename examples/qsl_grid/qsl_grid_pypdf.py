@@ -17,9 +17,10 @@ This software under the MIT License
 import argparse
 from pathlib import Path
 
-from grid_layout import A4_LANDSCAPE, MM, grid_cells
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from pypdf.generic import DecodedStreamObject, NameObject
+
+from .grid_layout import A4_LANDSCAPE, MM_TO_POINTS, grid_cells
 
 
 def _dashed_grid_page(page_w, page_h, rects, line_width=0.5, dash=(4, 3)):
@@ -111,8 +112,8 @@ def build_sheet_pdf(
         card_h,
         cols,
         rows,
-        gap=gap_mm * MM,  # mm -> points
-        margin=margin_mm * MM,  # mm -> points
+        gap=gap_mm * MM_TO_POINTS,  # mm -> points
+        margin=margin_mm * MM_TO_POINTS,  # mm -> points
         width=width,  # cm, forced cell width (0 = automatic)
         height=height,  # cm, forced cell height (0 = automatic)
         right_align=right_align,
