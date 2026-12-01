@@ -7,9 +7,9 @@
 # Modified by Claude AI: temporary files are now created in a directory managed
 # by the tempfile module (AI-generated change, please review before merging).
 
+import contextlib
 import logging
 import math
-import shutil
 import tempfile
 from collections import defaultdict
 from dataclasses import dataclass
@@ -211,17 +211,6 @@ def unlink_if_exists(path):
         raise FileNotFoundError("Invalid empty path")
 
 
-def rmtree_if_exists(path):
-    """Utility function to delete a folder and its subfolders and contents without throwing an exception if it doesn't exist"""
-    if path != "":
-        try:
-            shutil.rmtree(path)
-        except FileNotFoundError:
-            logger.debug(f"rmtree_if_exists: {path} not found")
-    else:
-        raise FileNotFoundError("Invalid empty path")
-
-
 def qsl_filter_format_date(value, fmt="%d/%m/%Y"):
     try:
         if len(value) != YYYYMMDD_LENGTH:
@@ -292,23 +281,22 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             )
         return (qso_list, removed_qsos)
 
-    def concatenate_pdfs(_base_name, _out_folder, _dry_run, _temp_dir) -> None:
-        out_name = str(Path(_out_folder) / (_base_name + ".pdf"))
+    def concatenate_pdfs(_out_path, _dry_run, _temp_dir, _page_count) -> None:
+        """Merge the temporary single-page PDFs into the final PDF."""
         if not _dry_run:
             writer = pypdf.PdfWriter()
-            for pdf in [
-                str(_temp_dir / (PDF_TEMP_NAME_PATTERN % i)) for i in range(_i)
-            ]:
+            for page_index in range(_page_count):
+                pdf = str(_temp_dir / (PDF_TEMP_NAME_PATTERN % page_index))
                 if Path(pdf).is_file():
                     writer.append(pdf)
                 else:
                     logger.error(
                         f"Error: file {pdf} not found! Check Playwright output!"
                     )
-            writer.write(out_name)
+            writer.write(str(_out_path))
             writer.close()
         else:
-            logger.info(f"Would create output file {out_name}")
+            logger.info(f"Would create output file {_out_path}")
 
     qso_list, _ = prune_invalid_qsos(qso_list)
 
@@ -326,20 +314,21 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
         f"Passed output filename : {_out_filename}\nBase name without extension: {out_base_name}"
     )
 
+    # Final PDF full path (inside the output folder)
+    final_pdf_path = Path(_out_folder) / f"{out_base_name}.pdf"
+
     # Template file full path
     template_path = Path(TEMPLATE_FOLDER) / _template
     if not template_path.is_file():
         raise FileNotFoundError(f"Template file {template_path} not found")
 
-    # Temporary folder: in dry-run mode it is only used to build log messages
-    # and is never created
-    temp_dir = Path(tempfile.gettempdir()) / f"{TEMP_FOLDER_PREFIX}dry_run"
-
-    if _dry_run is False:
-        if _pdf:
-            # Delete previous output file(s)
-            unlink_if_exists(_out_filename)
-
+    if _dry_run:
+        # Nothing is created in dry-run mode: the placeholder path below is only
+        # used to build log messages
+        temp_dir_context = contextlib.nullcontext(
+            str(Path(tempfile.gettempdir()) / f"{TEMP_FOLDER_PREFIX}dry_run")
+        )
+    else:
         # Create output folder
         if not Path(_out_folder).exists():
             Path(_out_folder).mkdir(parents=True)
@@ -347,10 +336,16 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             Path(_out_folder).unlink()
             Path(_out_folder).mkdir(parents=True)
 
-        # Create a unique temporary folder, removed in the finally block below
-        temp_dir = Path(tempfile.mkdtemp(prefix=TEMP_FOLDER_PREFIX))
+        if _pdf:
+            # Delete previous output file
+            unlink_if_exists(final_pdf_path)
 
-    try:
+        # Unique temporary folder, removed on exit even if rendering fails
+        temp_dir_context = tempfile.TemporaryDirectory(prefix=TEMP_FOLDER_PREFIX)
+
+    with temp_dir_context as temp_dir_name:
+        temp_dir = Path(temp_dir_name)
+
         # Loading Jinja environment
         env = Environment(
             loader=FileSystemLoader(TEMPLATE_FOLDER),
@@ -400,11 +395,7 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
         if _pdf:
             report_progress("assembling_pdf", 0, 1)
             # Concatenate all files to create a single PDF to print
-            concatenate_pdfs(out_base_name, _out_folder, _dry_run, temp_dir)
+            concatenate_pdfs(final_pdf_path, _dry_run, temp_dir, _i)
             report_progress("assembling_pdf", 1, 1)
-    finally:
-        if _dry_run is False:
-            # Delete temporary folder and its content, even if rendering failed
-            rmtree_if_exists(temp_dir)
 
     report_progress("done", total_batches, total_batches)
