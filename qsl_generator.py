@@ -22,7 +22,7 @@ import pypdf
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 import playwright_wrapper
-from examples.qsl_grid.qsl_grid_pypdf import build_sheet_pdf
+from qsl_grid.qsl_grid_pypdf import build_sheet_pdf
 from qso import HHMM_LENGTH, HHMMSS_LENGTH, QSO, YYYYMMDD_LENGTH
 
 # Module-level logger
