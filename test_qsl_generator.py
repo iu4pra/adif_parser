@@ -461,6 +461,28 @@ class TestGenerateQslImagePdf(unittest.TestCase):
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
+    def test_previous_pdf_in_output_dir_is_replaced(self, mock_writer, mock_renderer):
+        out_dir = Path(self.tempdir) / "out"
+        out_dir.mkdir()
+        final_pdf = out_dir / "cards.pdf"
+        final_pdf.write_bytes(b"old")
+
+        writer_instance = MagicMock()
+        mock_writer.return_value = writer_instance
+        writer_instance.write.side_effect = lambda path: Path(path).write_bytes(b"new")
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _pdf=True,
+            _out_filename="cards.pdf",
+            _out_folder=str(out_dir),
+        )
+
+        writer_instance.write.assert_called_once_with(str(final_pdf))
+        self.assertEqual(final_pdf.read_bytes(), b"new")
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    @patch("qsl_generator.pypdf.PdfWriter")
     def test_generate_image_and_pdf(
         self,
         mock_writer,
