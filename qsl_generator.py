@@ -251,6 +251,7 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
     qso_list: list[QSO],
     _image: bool = False,
     _pdf: bool = False,
+    _grid: bool = False,
     _template: str = TEMPLATE_DEFAULT_FILE,
     _out_filename: str = PDF_OUTPUT,
     _out_folder: str = OUT_FOLDER,
@@ -404,14 +405,14 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             concatenate_pdfs(out_base_name, _out_folder, _dry_run, temp_dir)
             report_progress("assembling_pdf", 1, 1)
 
-        if _pdf and not _dry_run:
+        if _pdf and _grid and not _dry_run:
             # Generate QSL grid PDF
             # FIXME rearrange!
             logger.info("Building QSL grid file...") # TODO call to report_progress
             pdfs = sorted(Path(temp_dir).glob("qsl_*.pdf"))
             build_sheet_pdf(
                 pdfs,
-                str(Path(_out_folder) / ("grid.pdf")),
+                str(Path(_out_folder) / ("qsl_grid.pdf")),
                 gap_mm=0.0,
                 margin_mm=5.0,
                 add_grid=True,
