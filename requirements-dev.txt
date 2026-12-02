@@ -2,3 +2,9 @@
 
 pytest>=8.0
 pytest-cov>=5.0
+
+# Optional, only to generate sample cards for examples/qsl_grid/make_sample_cards.py
+# (not needed by the generator or by examples/qsl_grid/qsl_grid_pypdf.py, which
+# only uses pypdf above). Uncomment, or install them by hand:
+reportlab
+pypdfium2

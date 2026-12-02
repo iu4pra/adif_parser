@@ -1,11 +1,13 @@
 [run]
 branch = True
+source = .
 omit =
     __init__.py
     qslgen_gui.py
     conftest.py
     datetime_compat.py
     test_*.py
+    qsl_grid/make_sample_cards.py
 
 [report]
 exclude_lines =
