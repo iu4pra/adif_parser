@@ -421,7 +421,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
     @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
-    def test_generate_pdf(self, mock_writer, mock_renderer, mock_build_sheet_pdf):
+    def test_generate_pdf_grid(self, mock_writer, mock_renderer, mock_build_sheet_pdf):
 
         renderer_instance = MagicMock()
         mock_renderer.return_value.__enter__.return_value = renderer_instance
@@ -433,6 +433,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             [self.qso],
             _image=False,
             _pdf=True,
+            _grid=True,
             _out_folder=self.tempdir,
         )
 
@@ -440,14 +441,35 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         mock_build_sheet_pdf.assert_called_once()
         self.assertEqual(
             mock_build_sheet_pdf.call_args.args[1],
-            str(Path(self.tempdir) / "grid.pdf"),
+            str(Path(self.tempdir) / "qsl_grid.pdf"),
         )
 
     @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
+    def test_generate_pdf_without_grid(
+        self, mock_writer, mock_renderer, mock_build_sheet_pdf
+    ):
+        renderer_instance = MagicMock()
+        mock_renderer.return_value.__enter__.return_value = renderer_instance
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _image=False,
+            _pdf=True,
+            _grid=False,
+            _out_folder=self.tempdir,
+        )
+
+        renderer_instance.render.assert_called()
+        mock_build_sheet_pdf.assert_not_called()
+        self.assertFalse((Path(self.tempdir) / "qsl_grid.pdf").exists())
+
+    @patch("qsl_generator.build_sheet_pdf")
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    @patch("qsl_generator.pypdf.PdfWriter")
     @patch("qsl_generator.tempfile.mkdtemp")
-    def test_pdf_temporary_files_use_tempfile_and_final_pdf_stays_in_output_dir(
+    def test_pdf_temporary_files_with_grid_stay_in_output_dir(
         self,
         mock_mkdtemp,
         mock_writer,
@@ -496,6 +518,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         qslgen.generate_qsl_image_pdf(
             [self.qso, qso_other],
             _pdf=True,
+            _grid=True,
             _out_filename=str(final_pdf),
             _out_folder=str(project_dir),
         )
@@ -523,7 +546,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         self.assertEqual(set(temp_files_at_merge), expected_temp_files)
         mock_build_sheet_pdf.assert_called_once_with(
             rendered_paths,
-            str(project_dir / "grid.pdf"),
+            str(project_dir / "qsl_grid.pdf"),
             gap_mm=0.0,
             margin_mm=5.0,
             add_grid=True,
@@ -543,11 +566,12 @@ class TestGenerateQslImagePdf(unittest.TestCase):
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
     @patch("qsl_generator.tempfile.mkdtemp")
-    def test_pdf_temporary_files_use_tempfile_and_final_pdf_stays_in_output_dir(
+    def test_pdf_temporary_files_without_grid_stay_in_output_dir(
         self,
         mock_mkdtemp,
         mock_writer,
         mock_renderer,
+        mock_build_sheet_pdf,
     ):
         project_dir = Path(self.tempdir)
         temp_dir = project_dir / f"{qslgen.TEMP_FOLDER_PREFIX}test"
@@ -591,6 +615,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         qslgen.generate_qsl_image_pdf(
             [self.qso, qso_other],
             _pdf=True,
+            _grid=False,
             _out_filename=str(final_pdf),
             _out_folder=str(project_dir),
         )
@@ -616,6 +641,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             ],
         )
         self.assertEqual(set(temp_files_at_merge), expected_temp_files)
+        mock_build_sheet_pdf.assert_not_called()
         self.assertEqual(
             [call.args[0] for call in writer_instance.append.call_args_list],
             [str(path) for path in rendered_paths],
@@ -623,12 +649,12 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         self.assertTrue(final_pdf.is_file())
         self.assertEqual(final_pdf.read_bytes(), b"final pdf")
         self.assertFalse(temp_dir.exists())
+        self.assertFalse((project_dir / "qsl_grid.pdf").exists())
 
+    @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
-    @patch("qsl_generator.pypdf.PdfWriter")
     def test_generate_image_and_pdf(
         self,
-        mock_writer,
         mock_renderer,
         mock_build_sheet_pdf,
     ):
@@ -639,6 +665,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             [self.qso],
             _image=True,
             _pdf=True,
+            _grid=True,
             _out_folder=self.tempdir,
         )
 
@@ -650,10 +677,30 @@ class TestGenerateQslImagePdf(unittest.TestCase):
 
     @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
-    @patch("qsl_generator.pypdf.PdfWriter")
+    def test_generate_image_and_pdf_without_grid(
+        self,
+        mock_renderer,
+        mock_build_sheet_pdf,
+    ):
+        renderer_instance = MagicMock()
+        mock_renderer.return_value.__enter__.return_value = renderer_instance
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _image=True,
+            _pdf=True,
+            _grid=False,
+            _out_folder=self.tempdir,
+        )
+
+        self.assertGreaterEqual(renderer_instance.render.call_count, 2)
+        mock_build_sheet_pdf.assert_not_called()
+        self.assertFalse((Path(self.tempdir) / "qsl_grid.pdf").exists())
+
+    @patch("qsl_generator.build_sheet_pdf")
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     def test_progress_queue_reports_render_and_pdf_stages(
         self,
-        mock_writer,
         mock_renderer,
         mock_build_sheet_pdf,
     ):
@@ -665,6 +712,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             [self.qso],
             _image=True,
             _pdf=True,
+            _grid=True,
             _out_filename=str(Path(self.tempdir) / "cards.pdf"),
             _out_folder=self.tempdir,
             progress_queue=progress_queue,
@@ -685,6 +733,44 @@ class TestGenerateQslImagePdf(unittest.TestCase):
             ],
         )
         mock_build_sheet_pdf.assert_called_once()
+
+    @patch("qsl_generator.build_sheet_pdf")
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    def test_progress_queue_reports_render_and_pdf_stages_without_grid(
+        self,
+        mock_renderer,
+        mock_build_sheet_pdf,
+    ):
+        renderer_instance = MagicMock()
+        mock_renderer.return_value.__enter__.return_value = renderer_instance
+        progress_queue = Queue()
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _image=True,
+            _pdf=True,
+            _grid=False,
+            _out_filename=str(Path(self.tempdir) / "cards.pdf"),
+            _out_folder=self.tempdir,
+            progress_queue=progress_queue,
+        )
+
+        updates = []
+        while not progress_queue.empty():
+            updates.append(progress_queue.get_nowait())
+
+        self.assertEqual(
+            [(update.stage, update.completed, update.total) for update in updates],
+            [
+                ("rendering", 0, 1),
+                ("rendering", 1, 1),
+                ("assembling_pdf", 0, 1),
+                ("assembling_pdf", 1, 1),
+                ("done", 1, 1),
+            ],
+        )
+        mock_build_sheet_pdf.assert_not_called()
+        self.assertFalse((Path(self.tempdir) / "qsl_grid.pdf").exists())
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     def test_empty_qso_list(self, mock_renderer):
@@ -792,6 +878,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         qslgen.generate_qsl_image_pdf(
             [self.qso],
             _pdf=True,
+            _grid=True,
             _out_folder=self.tempdir,
         )
 
@@ -799,6 +886,36 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         writer_instance.write.assert_called()
         mock_build_sheet_pdf.assert_called_once()
 
+    @patch("qsl_generator.build_sheet_pdf")
+    @patch("qsl_generator.Path.is_file")
+    @patch("qsl_generator.pypdf.PdfWriter")
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    def test_pdf_merge_not_called(
+        self,
+        mock_renderer,
+        mock_writer,
+        mock_isfile,
+        mock_build_sheet_pdf,
+    ):
+
+        mock_isfile.return_value = True
+
+        writer_instance = MagicMock()
+        mock_writer.return_value = writer_instance
+
+        renderer_instance = MagicMock()
+        mock_renderer.return_value.__enter__.return_value = renderer_instance
+
+        qslgen.generate_qsl_image_pdf(
+            [self.qso],
+            _pdf=True,
+            _grid=False,
+            _out_folder=self.tempdir,
+        )
+
+        writer_instance.append.assert_called()
+        writer_instance.write.assert_called()
+        mock_build_sheet_pdf.assert_not_called()
 
 @pytest.mark.parametrize(
     "filename",
