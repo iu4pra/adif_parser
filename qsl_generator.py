@@ -4,9 +4,13 @@
 # QSL generator
 # Generates a printable QSL starting from an HTML template with Jinja2
 
+# Modified by Claude AI: temporary files are now created in a directory managed
+# by the tempfile module (AI-generated change, please review before merging).
+
+import contextlib
 import logging
 import math
-import shutil
+import tempfile
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
@@ -40,14 +44,14 @@ TEMPLATE_DEFAULT_FILE = "template.html"
 # Template folder
 TEMPLATE_FOLDER = "./templates"
 
-# Temporary folder
-TEMP_FOLDER = "./tmp/"
-# Compiled template temporary filename
-TEMPLATE_TEMP_FILENAME = Path(TEMP_FOLDER) / "template_out.html"
+# Prefix of the temporary folder, which is created with the tempfile module
+TEMP_FOLDER_PREFIX = "qslgen_"
+# Compiled template temporary filename (relative to the temporary folder)
+TEMPLATE_TEMP_FILENAME = "template_out.html"
 
-# Temporary PDF base name
+# Temporary PDF name (relative to the temporary folder)
 # Usage: the page index is applied with the % operator
-PDF_TEMP_BASE_NAME = Path(TEMP_FOLDER) / "qsl_%04d.pdf"
+PDF_TEMP_NAME_PATTERN = "qsl_%04d.pdf"
 
 # Output folder
 OUT_FOLDER = "./out/"
@@ -121,9 +125,14 @@ def render_qsl(
     out_base_name: str,
     template,
     renderer: playwright_wrapper.QSLRenderer,
+    temp_dir: Path,
 ):
 
     logger.debug(f"\trender_qsl(_i={_i})")
+
+    # Temporary files for this QSL, all inside the temporary folder
+    template_temp_path = temp_dir / TEMPLATE_TEMP_FILENAME
+    pdf_temp_path = temp_dir / (PDF_TEMP_NAME_PATTERN % _i)
 
     # Converting all keys into lowercase
     qsos_data_lowercase = [
@@ -156,7 +165,7 @@ def render_qsl(
 
     if _dry_run is False:
         # Write compiled template to file
-        with TEMPLATE_TEMP_FILENAME.open("w", encoding="utf-8") as f:
+        with template_temp_path.open("w", encoding="utf-8") as f:
             f.write(output)
 
     # Convert template page to image
@@ -164,28 +173,28 @@ def render_qsl(
         out_name = str(Path(_out_folder) / f"{out_base_name}_{_i + 1:04}.{_format}")
         if _dry_run is False:
             renderer.render(
-                str(TEMPLATE_TEMP_FILENAME),
+                str(template_temp_path),
                 out_name,
                 _width,
                 _height,
             )
         else:
             logger.info(
-                f"Would call: renderer.render {' '.join([str(TEMPLATE_TEMP_FILENAME), out_name, str(_width), str(_height)])}"
+                f"Would call: renderer.render {' '.join([str(template_temp_path), out_name, str(_width), str(_height)])}"
             )
 
     # Convert template page to PDF
     if _pdf:
         if _dry_run is False:
             renderer.render(
-                str(TEMPLATE_TEMP_FILENAME),
-                str(PDF_TEMP_BASE_NAME) % _i,
+                str(template_temp_path),
+                str(pdf_temp_path),
                 _width,
                 _height,
             )
         else:
             logger.info(
-                f"Would call: renderer.render {' '.join([str(TEMPLATE_TEMP_FILENAME), str(PDF_TEMP_BASE_NAME) % _i, str(_width), str(_height)])}"
+                f"Would call: renderer.render {' '.join([str(template_temp_path), str(pdf_temp_path), str(_width), str(_height)])}"
             )
 
     return True
@@ -198,17 +207,6 @@ def unlink_if_exists(path):
             Path(path).unlink()
         except FileNotFoundError:
             logger.debug(f"unlink_if_exists: {path} not found")
-    else:
-        raise FileNotFoundError("Invalid empty path")
-
-
-def rmtree_if_exists(path):
-    """Utility function to delete a folder and its subfolders and contents without throwing an exception if it doesn't exist"""
-    if path != "":
-        try:
-            shutil.rmtree(path)
-        except FileNotFoundError:
-            logger.debug(f"rmtree_if_exists: {path} not found")
     else:
         raise FileNotFoundError("Invalid empty path")
 
@@ -283,21 +281,22 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             )
         return (qso_list, removed_qsos)
 
-    def concatenate_pdfs(_base_name, _out_folder, _dry_run) -> None:
-        out_name = str(Path(_out_folder) / (_base_name + ".pdf"))
+    def concatenate_pdfs(_out_path, _dry_run, _temp_dir, _page_count) -> None:
+        """Merge the temporary single-page PDFs into the final PDF."""
         if not _dry_run:
             writer = pypdf.PdfWriter()
-            for pdf in [str(PDF_TEMP_BASE_NAME) % i for i in range(_i)]:
+            for page_index in range(_page_count):
+                pdf = str(_temp_dir / (PDF_TEMP_NAME_PATTERN % page_index))
                 if Path(pdf).is_file():
                     writer.append(pdf)
                 else:
                     logger.error(
                         f"Error: file {pdf} not found! Check Playwright output!"
                     )
-            writer.write(out_name)
+            writer.write(str(_out_path))
             writer.close()
         else:
-            logger.info(f"Would create output file {out_name}")
+            logger.info(f"Would create output file {_out_path}")
 
     qso_list, _ = prune_invalid_qsos(qso_list)
 
@@ -315,26 +314,21 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
         f"Passed output filename : {_out_filename}\nBase name without extension: {out_base_name}"
     )
 
+    # Final PDF full path (inside the output folder)
+    final_pdf_path = Path(_out_folder) / f"{out_base_name}.pdf"
+
     # Template file full path
     template_path = Path(TEMPLATE_FOLDER) / _template
     if not template_path.is_file():
         raise FileNotFoundError(f"Template file {template_path} not found")
 
-    if _dry_run is False:
-        # Delete previous output file(s) if present
-        rmtree_if_exists(TEMP_FOLDER)
-
-        # Re-create temporary folder
-        if not Path(TEMP_FOLDER).exists():
-            Path(TEMP_FOLDER).mkdir(parents=True)
-        elif not Path(TEMP_FOLDER).is_dir():
-            Path(TEMP_FOLDER).unlink()
-            Path(TEMP_FOLDER).mkdir(parents=True)
-
-        if _pdf:
-            # Delete previous output file(s)
-            unlink_if_exists(_out_filename)
-
+    if _dry_run:
+        # Nothing is created in dry-run mode: the placeholder path below is only
+        # used to build log messages
+        temp_dir_context = contextlib.nullcontext(
+            str(Path(tempfile.gettempdir()) / f"{TEMP_FOLDER_PREFIX}dry_run")
+        )
+    else:
         # Create output folder
         if not Path(_out_folder).exists():
             Path(_out_folder).mkdir(parents=True)
@@ -342,58 +336,66 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
             Path(_out_folder).unlink()
             Path(_out_folder).mkdir(parents=True)
 
-    # Loading Jinja environment
-    env = Environment(
-        loader=FileSystemLoader(TEMPLATE_FOLDER),
-        autoescape=select_autoescape(["html", "htm", "xml"]),
-    )
-    # Loading filters
-    env.filters["format_date"] = qsl_filter_format_date
-    env.filters["format_time"] = qsl_filter_format_time
+        if _pdf:
+            # Delete previous output file
+            unlink_if_exists(final_pdf_path)
 
-    # Loading HTML template
-    template = env.get_template(_template)
+        # Unique temporary folder, removed on exit even if rendering fails
+        temp_dir_context = tempfile.TemporaryDirectory(prefix=TEMP_FOLDER_PREFIX)
 
-    qso_batches = list(qso_list_generator(qso_list, _max_qso, check_valid=False))
-    total_batches = len(qso_batches)
-    report_progress("rendering", 0, total_batches)
+    with temp_dir_context as temp_dir_name:
+        temp_dir = Path(temp_dir_name)
 
-    with playwright_wrapper.QSLRenderer() as renderer:
-        # QSLs index counter (used for naming temporary and output files)
-        _i = 0
+        # Loading Jinja environment
+        env = Environment(
+            loader=FileSystemLoader(TEMPLATE_FOLDER),
+            autoescape=select_autoescape(["html", "htm", "xml"]),
+        )
+        # Loading filters
+        env.filters["format_date"] = qsl_filter_format_date
+        env.filters["format_time"] = qsl_filter_format_time
 
-        # Generate each QSL
-        for _qso_list in qso_batches:
-            if len(_qso_list) == 0:
-                logger.warning("Empty QSO list! Skipping to next one")
-                continue
+        # Loading HTML template
+        template = env.get_template(_template)
 
-            if render_qsl(
-                _qso_list,
-                _i,
-                _image,
-                _pdf,
-                _width,
-                _height,
-                _format,
-                _dry_run,
-                _out_folder,
-                out_base_name,
-                template,
-                renderer,
-            ):
-                _i += 1
-            else:
-                logger.warning("Didn't render anything")
-            report_progress("rendering", _i, total_batches)
+        qso_batches = list(qso_list_generator(qso_list, _max_qso, check_valid=False))
+        total_batches = len(qso_batches)
+        report_progress("rendering", 0, total_batches)
 
-    if _pdf:
-        report_progress("assembling_pdf", 0, 1)
-        # Concatenate all files to create a single PDF to print
-        concatenate_pdfs(out_base_name, _out_folder, _dry_run)
-        report_progress("assembling_pdf", 1, 1)
+        with playwright_wrapper.QSLRenderer() as renderer:
+            # QSLs index counter (used for naming temporary and output files)
+            _i = 0
 
-    if _dry_run is False:
-        # Delete temporary folder and its content
-        rmtree_if_exists(TEMP_FOLDER)
+            # Generate each QSL
+            for _qso_list in qso_batches:
+                if len(_qso_list) == 0:
+                    logger.warning("Empty QSO list! Skipping to next one")
+                    continue
+
+                if render_qsl(
+                    _qso_list,
+                    _i,
+                    _image,
+                    _pdf,
+                    _width,
+                    _height,
+                    _format,
+                    _dry_run,
+                    _out_folder,
+                    out_base_name,
+                    template,
+                    renderer,
+                    temp_dir,
+                ):
+                    _i += 1
+                else:
+                    logger.warning("Didn't render anything")
+                report_progress("rendering", _i, total_batches)
+
+        if _pdf:
+            report_progress("assembling_pdf", 0, 1)
+            # Concatenate all files to create a single PDF to print
+            concatenate_pdfs(final_pdf_path, _dry_run, temp_dir, _i)
+            report_progress("assembling_pdf", 1, 1)
+
     report_progress("done", total_batches, total_batches)
