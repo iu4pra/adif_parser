@@ -7,8 +7,6 @@ __init__.py
 *.tar.bz2
 # VSCode specific files
 *.json
-# Binaries
-wkhtmlto*
 # Cache
 __pycache__/**
 # Other files
