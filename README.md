@@ -42,7 +42,7 @@ Python 3.9 or newer is required.
     `python -m playwright install --with-deps chromium`.
 
 Run the commands below from the repository root, so the relative `templates/`,
-`samples/`, `tmp/`, and `out/` paths resolve correctly.
+`samples/`, and `out/` paths resolve correctly.
 
 ## How to Run
 
@@ -97,8 +97,10 @@ python qslgen_cli.py samples/multi_qso_same_station.adi
 (default `qsl.pdf`); use `--output-dir` for the destination folder. For example,
 the third command writes `qsl_cards/contacts.pdf` and numbered
 `qsl_cards/contacts_0001.jpg` images. Existing outputs with the same names can be
-overwritten. During a normal (non-dry-run) generation, `tmp/` is recreated and
-removed on successful completion.
+overwritten. During a normal (non-dry-run) generation, the intermediate files are
+kept in a unique temporary folder inside the system temporary directory (named
+`qslgen_*`); it is always removed at the end, even if rendering fails, and nothing
+but the final outputs is written to the project folder.
 
 | Option | Behavior |
 | --- | --- |
@@ -160,6 +162,12 @@ The template structure is simple HTML/CSS with Jinja2 placeholders, so you can
 customize the layout, colors, text, and fields or supply your own HTML template.
 Keep both single- and multi-contact branches when your log may produce either
 kind of card, and adjust the card dimensions as described below.
+
+The compiled HTML is written to the temporary folder and rendered from there, so
+relative paths to external assets (images, fonts, stylesheets) in a custom
+template are resolved from that folder and will not find files in `templates/`.
+Embed assets in the template (for example as `data:` URIs) or reference them with
+absolute `file://` URIs. The bundled templates have no external assets.
 
 ### Template context
 

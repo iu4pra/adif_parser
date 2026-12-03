@@ -19,6 +19,4 @@ MASTER.SCP
 # Output files
 .coverage
 *.pdf
-tmp/*.jpg
-tmp_out/
 out/
