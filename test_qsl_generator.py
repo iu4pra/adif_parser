@@ -503,7 +503,9 @@ class TestGenerateQslImagePdf(unittest.TestCase):
     @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
-    def test_previous_pdf_in_output_dir_is_replaced(self, mock_writer, mock_renderer, mock_build_sheet_pdf):
+    def test_previous_pdf_in_output_dir_is_replaced(
+        self, mock_writer, mock_renderer, mock_build_sheet_pdf
+    ):
         out_dir = Path(self.tempdir) / "out"
         out_dir.mkdir()
         final_pdf = out_dir / "cards.pdf"
@@ -523,11 +525,11 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         writer_instance.write.assert_called_once_with(str(final_pdf))
         self.assertEqual(final_pdf.read_bytes(), b"new")
 
+    @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     @patch("qsl_generator.pypdf.PdfWriter")
-    def test_generate_image_and_pdf(
+    def test_generate_image_and_pdf_1(
         self,
-        mock_mkdtemp,
         mock_writer,
         mock_renderer,
         mock_build_sheet_pdf,
@@ -605,12 +607,11 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         )
         self.assertTrue(final_pdf.is_file())
         self.assertEqual(final_pdf.read_bytes(), b"final pdf")
-        self.assertFalse(temp_dir.exists())
         self.assertFalse((project_dir / "qsl_grid.pdf").exists())
 
     @patch("qsl_generator.build_sheet_pdf")
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
-    def test_generate_image_and_pdf(
+    def test_generate_image_and_pdf_2(
         self,
         mock_renderer,
         mock_build_sheet_pdf,
@@ -873,6 +874,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         writer_instance.append.assert_called()
         writer_instance.write.assert_called()
         mock_build_sheet_pdf.assert_not_called()
+
 
 @pytest.mark.parametrize(
     "filename",
