@@ -7,9 +7,10 @@ import re
 import string
 import tempfile
 from datetime import datetime, timedelta
+from http import HTTPStatus
 from pathlib import Path
 from random import choice, choices, randint
-from typing import ClassVar
+from typing import ClassVar, Optional
 
 import requests
 
@@ -113,115 +114,115 @@ class RandomCallGenerator:
     scp_fail = False  # Class-level flag to indicate if SCP file download failed
     scp_calls: ClassVar[list[str]] = []  # SuperCheckPartial calls list
 
-    # TODO (power-of-10): split into smaller functions
-    @classmethod
-    def download_scp(cls):  # noqa: C901
-        """Fetches the SuperCheckPartial file from the official source"""
-
-        def validate_response(response):
-            """Helper function to validate HTTP request response"""
-            content_encoding = response.headers.get(
-                "Content-Encoding", "identity"
-            ).lower()
-            content_length = response.headers.get("Content-Length")
-            if content_length is not None and content_encoding in ("", "identity"):
-                try:
-                    expected_length = int(content_length)
-                except (TypeError, ValueError):
-                    logger.exception(
-                        "Invalid Content-Length for SuperCheckPartial file"
-                    )
-                    return False
-                if len(response.content) != expected_length:
-                    logger.error(
-                        "Incomplete SuperCheckPartial download: expected %d bytes, "
-                        "received %d",
-                        expected_length,
-                        len(response.content),
-                    )
-                    return False
+    @staticmethod
+    def _has_valid_content_length(response) -> bool:
+        """Validates Content-Length against response body when uncompressed."""
+        content_encoding = response.headers.get("Content-Encoding", "identity").lower()
+        content_length = response.headers.get("Content-Length")
+        if content_length is None or content_encoding not in ("", "identity"):
             return True
 
-        def validate_scp_content(content):
-            """Helper function to validate SCP file contents"""
-            try:
-                text = content.decode("utf-8")
+        try:
+            expected_length = int(content_length)
+        except (TypeError, ValueError):
+            logger.exception("Invalid Content-Length for SuperCheckPartial file")
+            return False
 
-                lines = text.splitlines()
-                if (
-                    not lines
-                    or not lines[0].startswith("!!Order,")
-                    or not any(
-                        line.strip() and not line.strip().startswith(("#", "!"))
-                        for line in lines[1:]
-                    )
-                ):
-                    logger.error(
-                        "SuperCheckPartial download has an invalid file format"
-                    )
-                    return False
+        if len(response.content) != expected_length:
+            logger.error(
+                "Incomplete SuperCheckPartial download: expected %d bytes, received %d",
+                expected_length,
+                len(response.content),
+            )
+            return False
+        return True
 
-                # Validation passed
-                return True
-
-            except UnicodeDecodeError:
-                logger.exception("SuperCheckPartial download is not valid UTF-8")
-                return False
-
-        # download_scp main function body
-        temp_path = None
+    @classmethod
+    def _fetch_scp_text(cls) -> Optional[str]:
+        """Downloads the SuperCheckPartial file and returns its decoded text or None."""
         try:
             response = requests.get(
                 "https://www.supercheckpartial.com/downloads/MASTER.SCP",
                 allow_redirects=True,
                 timeout=5,  # 5 seconds
             )
-            if response.status_code != 200:  # noqa
-                logger.error("Failed to download SuperCheckPartial file")
-                cls.scp_fail = True
-                return False
-
-            if not validate_response(response) or not validate_scp_content(
-                response.content
-            ):
-                cls.scp_fail = True
-                return False
-
-            try:
-                with tempfile.NamedTemporaryFile(
-                    mode="wb", prefix=".MASTER.SCP.", dir=".", delete=False
-                ) as temp_file:
-                    temp_path = temp_file.name
-                    bytes_written = temp_file.write(response.content)
-                if bytes_written != len(response.content):
-                    logger.error(
-                        "Incomplete write of SuperCheckPartial file: expected %d "
-                        "bytes, wrote %d",
-                        len(response.content),
-                        bytes_written,
-                    )
-                    cls.scp_fail = True
-                    return False
-
-                Path(temp_path).replace("MASTER.SCP")
-                temp_path = None
-            except OSError:
-                logger.exception("Error while saving SuperCheckPartial file")
-                cls.scp_fail = True
-                return False
-
-            logger.info("SuperCheckPartial file downloaded successfully!")
-            cls.scp_fail = False
-            return True
-
         except requests.exceptions.RequestException as e:
             logger.warning("HTTP Error while downloading SuperCheckPartial file: %s", e)
-            cls.scp_fail = True
-            return False
+            return None
 
+        if response.status_code != HTTPStatus.OK:
+            logger.error("Failed to download SuperCheckPartial file")
+            return None
+
+        if not cls._has_valid_content_length(response):
+            return None
+
+        try:
+            return response.content.decode("utf-8")
+        except UnicodeDecodeError:
+            logger.exception("SuperCheckPartial download is not valid UTF-8")
+            return None
+
+    @staticmethod
+    def _is_valid_scp_text(text: str) -> bool:
+        """Checks whether decoded SuperCheckPartial text has a valid header and entries."""
+        lines = text.splitlines()
+        if (
+            not lines
+            or not lines[0].startswith("!!Order,")
+            or not any(
+                line.strip() and not line.strip().startswith(("#", "!"))
+                for line in lines[1:]
+            )
+        ):
+            logger.error("SuperCheckPartial download has an invalid file format")
+            return False
+        return True
+
+    @staticmethod
+    def _write_scp_atomically(content: bytes) -> bool:
+        """Writes SuperCheckPartial bytes via a temporary file and atomic replace."""
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb", prefix=".MASTER.SCP.", dir=".", delete=False
+            ) as temp_file:
+                temp_path = temp_file.name
+                bytes_written = temp_file.write(content)
+            if bytes_written != len(content):
+                logger.error(
+                    "Incomplete write of SuperCheckPartial file: expected %d "
+                    "bytes, wrote %d",
+                    len(content),
+                    bytes_written,
+                )
+                return False
+
+            Path(temp_path).replace("MASTER.SCP")
+            temp_path = None
+            return True
+        except OSError:
+            logger.exception("Error while saving SuperCheckPartial file")
+            return False
         finally:
             if temp_path is not None:
                 unlink_if_exists(temp_path)
+
+    @classmethod
+    def download_scp(cls) -> bool:
+        """Fetches the SuperCheckPartial file from the official source."""
+        text = cls._fetch_scp_text()
+        if (
+            text is None
+            or not cls._is_valid_scp_text(text)
+            or not cls._write_scp_atomically(text.encode("utf-8"))
+        ):
+            cls.scp_fail = True
+            return False
+
+        logger.info("SuperCheckPartial file downloaded successfully!")
+        cls.scp_fail = False
+        return True
 
     @classmethod
     def _parse_scp(cls, _f):

@@ -625,6 +625,60 @@ class RandomCallGeneratorSCPTest(unittest.TestCase):
         self.assertIn("HTTP Error while downloading", logs.output[0])
         self.assertTrue(RandomCallGenerator.scp_fail)
 
+    @patch("qso.requests.get")
+    def test_download_scp_invalid_utf8_preserves_existing_file(self, mock_get):
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.content = b"\xff\xfeinvalid"
+        mock_get.return_value.headers = {}
+
+        original_cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                os.chdir(directory)
+                Path("MASTER.SCP").write_bytes(b"previous SCP data")
+
+                with self.assertLogs(level="ERROR") as logs:
+                    self.assertFalse(RandomCallGenerator.download_scp())
+
+                self.assertEqual(Path("MASTER.SCP").read_bytes(), b"previous SCP data")
+                self.assertEqual(
+                    [path.name for path in Path(directory).iterdir()], ["MASTER.SCP"]
+                )
+            finally:
+                os.chdir(original_cwd)
+
+        self.assertIn("not valid UTF-8", logs.output[0])
+        self.assertTrue(RandomCallGenerator.scp_fail)
+
+    @patch("qso.Path.replace", side_effect=OSError("disk full"))
+    @patch("qso.requests.get")
+    def test_download_scp_write_oserror_cleans_up_temp_file(
+        self, mock_get, mock_replace
+    ):
+        content = b"!!Order,1,1\n#\nK1ABC\n"
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.content = content
+        mock_get.return_value.headers = {"Content-Length": str(len(content))}
+
+        original_cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                os.chdir(directory)
+                Path("MASTER.SCP").write_bytes(b"previous SCP data")
+
+                with self.assertLogs(level="ERROR") as logs:
+                    self.assertFalse(RandomCallGenerator.download_scp())
+
+                self.assertEqual(Path("MASTER.SCP").read_bytes(), b"previous SCP data")
+                self.assertEqual(
+                    [path.name for path in Path(directory).iterdir()], ["MASTER.SCP"]
+                )
+            finally:
+                os.chdir(original_cwd)
+
+        self.assertIn("Error while saving SuperCheckPartial file", logs.output[0])
+        self.assertTrue(RandomCallGenerator.scp_fail)
+
     def test_load_scp_reads_and_filters_local_file(self):
         file_mock = mock_open(read_data="# comment\n! ignored\nK1ABC\n W1AW \n")
 
