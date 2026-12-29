@@ -11,7 +11,7 @@ import contextlib
 import logging
 import math
 import tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -110,6 +110,20 @@ def qso_list_generator(qso_list, every, check_valid=True):
     for (station, recipient), qsos in grouped.items():
         logger.info(f"Detected {len(qsos)} QSOs from {station} to {recipient}")
         yield from split_every(qsos, every)
+
+
+def _warn_unassigned_qsos(qso_list: list[QSO], batches: list[list[QSO]]) -> None:
+    """Check the validated contacts against the cards before rendering."""
+    # A duplicated contact can hide a missing one if we only compare totals.
+    remaining = Counter(qso_list)
+    remaining.subtract(qso for batch in batches for qso in batch)
+    missing = sum(count for count in remaining.values() if count > 0)
+    if missing:
+        logger.warning(
+            "%d of %d valid QSOs left unassigned to a QSL card",
+            missing,
+            len(qso_list),
+        )
 
 
 def render_qsl(
@@ -359,6 +373,7 @@ def generate_qsl_image_pdf(  # noqa: C901, PLR0912, PLR0915
         template = env.get_template(_template)
 
         qso_batches = list(qso_list_generator(qso_list, _max_qso, check_valid=False))
+        _warn_unassigned_qsos(qso_list, qso_batches)
         total_batches = len(qso_batches)
         report_progress("rendering", 0, total_batches)
 

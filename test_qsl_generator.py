@@ -549,6 +549,33 @@ class TestGenerateQslImagePdf(unittest.TestCase):
 
         mock_renderer.assert_not_called()
 
+    @patch("qsl_generator.qso_list_generator")
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    def test_warns_when_a_valid_qso_is_left_unassigned(
+        self, mock_renderer, mock_groups
+    ):
+        other = QSO({**self.qso._d, "CALL": "IK4XYZ"})
+        # A duplicate can mask a missing contact if we only check the totals.
+        mock_groups.return_value = [[self.qso, self.qso]]
+        with self.assertLogs(qslgen.logger, level="WARNING") as logs:
+            qslgen.generate_qsl_image_pdf(
+                [self.qso, other], _image=True, _out_folder=self.tempdir
+            )
+
+        self.assertIn("1 of 2 valid QSOs left unassigned", "\n".join(logs.output))
+        mock_renderer.return_value.__enter__.return_value.render.assert_called_once()
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    def test_invalid_qsos_do_not_count_as_unassigned(self, mock_renderer):
+        with self.assertLogs(qslgen.logger, level="WARNING") as logs:
+            qslgen.generate_qsl_image_pdf(
+                [self.qso, QSO({})], _image=True, _out_folder=self.tempdir
+            )
+
+        self.assertIn("Removed 1 invalid", "\n".join(logs.output))
+        self.assertNotIn("unassigned", "\n".join(logs.output))
+        mock_renderer.return_value.__enter__.return_value.render.assert_called_once()
+
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     def test_multiple_qso_rendered(self, mock_renderer):
 
