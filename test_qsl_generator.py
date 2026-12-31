@@ -444,7 +444,7 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         self.assertEqual(set(temp_files_at_merge), expected_temp_files)
         mock_build_sheet_pdf.assert_called_once_with(
             rendered_paths,
-            str(project_dir / "qsl_grid.pdf"),
+            str(project_dir / "cards_grid.pdf"),
             gap_mm=0.0,
             margin_mm=5.0,
             add_grid=True,
@@ -459,6 +459,34 @@ class TestGenerateQslImagePdf(unittest.TestCase):
         self.assertTrue(final_pdf.is_file())
         self.assertEqual(final_pdf.read_bytes(), b"final pdf")
         self.assertFalse(temp_dirs[0].exists())
+
+    @patch("qsl_generator.playwright_wrapper.QSLRenderer")
+    def test_grid_preserves_positional_arguments_and_single_card_pdf(
+        self, mock_renderer
+    ):
+        def render_page(_template, path, *_args):
+            writer = qslgen.pypdf.PdfWriter()
+            writer.add_blank_page(width=100, height=60)
+            writer.write(path)
+            writer.close()
+
+        renderer = mock_renderer.return_value.__enter__.return_value
+        renderer.render.side_effect = render_page
+        qslgen.generate_qsl_image_pdf(
+            [self.qso] * 5,
+            False,
+            True,
+            qslgen.TEMPLATE_DEFAULT_FILE,
+            "qsl_grid.pdf",
+            self.tempdir,
+            _max_qso=1,
+            _grid=True,
+        )
+        folder = Path(self.tempdir)
+        cards = qslgen.pypdf.PdfReader(folder / "qsl_grid.pdf")
+        sheets = qslgen.pypdf.PdfReader(folder / "qsl_grid_grid.pdf")
+        self.assertEqual(len(cards.pages), 5)
+        self.assertEqual(len(sheets.pages), 2)
 
     @patch("qsl_generator.playwright_wrapper.QSLRenderer")
     def test_temp_dir_removed_when_rendering_fails(self, mock_renderer):

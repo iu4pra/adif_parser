@@ -328,9 +328,14 @@ does not apply or commit formatting changes. If formatting checks fail, run
 
 ## Example: several cards per page (prototype)
 
-`examples/qsl_grid/` holds a prototype, **not yet wired into the generator or the
-CLI/GUI**, that places single-card PDFs on a grid (several cards per page) using
-only `pypdf`. The cards stay vector. Progress is tracked in
+Pass `_pdf=True, _grid=True` to `generate_qsl_image_pdf()` to keep the usual
+one-card-per-page PDF and also write a 2×2 print layout with cutting guides.
+The second file uses the same base name plus `_grid.pdf`. For example,
+`cards.pdf` yields `cards_grid.pdf`. Reserve both names when running several
+batches in one directory. The CLI and GUI do not yet expose this option.
+
+`qsl_grid/` places single-card PDFs on a grid using only `pypdf`. The cards
+stay vector. Progress is tracked in
 [#111](https://github.com/iu4pra/adif_parser/issues/111). The code was created by
 Claude AI and has not been reviewed by a human.
 
@@ -347,17 +352,14 @@ Claude AI and has not been reviewed by a human.
   `reportlab` and `pypdfium2`, which are optional and not installed by
   `requirements.txt` (see the comment at the end of that file).
 
-Run it from the `examples/qsl_grid/` folder, with the single-card PDFs named
-`qsl_*.pdf` in one folder (the generator also writes files with this naming to
-`tmp/`, but it deletes that folder when it finishes; for now the sample cards
-below are the easiest way to try the prototype):
+From the repository root, use a separate folder of single-card PDFs named
+`qsl_*.pdf` to try the standalone tool. Keep the output outside that folder.
 
 ```bash
-cd examples/qsl_grid
-python make_sample_cards.py /tmp/cards 10        # optional: sample cards
-python qsl_grid_pypdf.py /tmp/cards sheets.pdf   # 2x2 per A4 landscape page
-python qsl_grid_pypdf.py /tmp/cards sheets.pdf --grid --right
-python qsl_grid_pypdf.py /tmp/cards sheets.pdf --grid --width 12 --height 8
+python -m qsl_grid.make_sample_cards /tmp/cards 10   # optional: sample cards
+python -m qsl_grid.qsl_grid_pypdf /tmp/cards sheets.pdf
+python -m qsl_grid.qsl_grid_pypdf /tmp/cards sheets.pdf --grid --right
+python -m qsl_grid.qsl_grid_pypdf /tmp/cards sheets.pdf --grid --width 12 --height 8
 ```
 
 A forced size that does not fit the page raises a `ValueError`.
@@ -372,7 +374,7 @@ A forced size that does not fit the page raises a `ValueError`.
 * `playwright_wrapper.py`: **The Renderer.** Reuses a Chromium browser to render cards.
 * `templates/`: Folder containing HTML QSL templates.
 * `samples/`: ADIF fixtures, including repeated contacts for grouped-card checks.
-* `examples/qsl_grid/`: prototype for several cards per page in a grid (see [Example: several cards per page](#example-several-cards-per-page-prototype)).
+* `qsl_grid/`: prototype for several cards per page in a grid (see [Example: several cards per page](#example-several-cards-per-page-prototype)).
 * `test_*.py`, `conftest.py`: Unit tests and shared Playwright mocks.
 * `requirements.txt`, `requirements-dev.txt`: Dependencies for running and for developing the tool.
 * `pyproject.toml`: Ruff formatting and linting settings.
@@ -393,7 +395,7 @@ Planned (open issues):
 * Random test logs: optional fields, invalid contacts, and custom callsign pools ([#92](https://github.com/iu4pra/adif_parser/issues/92)).
 * Parallel card generation to speed up large logs ([#79](https://github.com/iu4pra/adif_parser/issues/79)).
 * HTML output ([#78](https://github.com/iu4pra/adif_parser/issues/78)).
-* Several cards per page in a grid, integrated in the generator, CLI and GUI; a prototype is in `examples/qsl_grid/` ([#111](https://github.com/iu4pra/adif_parser/issues/111)).
+* Expose the existing grid option in the CLI and GUI ([#111](https://github.com/iu4pra/adif_parser/issues/111)).
 * Standalone executable and GitHub Releases ([#61](https://github.com/iu4pra/adif_parser/issues/61)).
 * A better default template; contributions are welcome ([#11](https://github.com/iu4pra/adif_parser/issues/11)).
 
